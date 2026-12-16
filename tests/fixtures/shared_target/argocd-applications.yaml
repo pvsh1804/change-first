@@ -1,0 +1,105 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationList
+items:
+- apiVersion: argoproj.io/v1alpha1
+  kind: Application
+  metadata:
+    name: monitoring-config-app
+    namespace: argocd
+  spec:
+    project: default
+    source:
+      repoURL: https://github.com/example/gitops.git
+      path: workloads
+      targetRevision: main
+    destination:
+      server: https://ocm-managed.example.invalid:6443
+      namespace: change-test
+  status:
+    resources:
+    - group: ''
+      kind: ConfigMap
+      name: monitoring-config
+      namespace: change-test
+    sync:
+      status: Synced
+      revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      comparedTo:
+        source:
+          repoURL: https://github.com/example/gitops.git
+          path: workloads
+          targetRevision: main
+        destination:
+          server: https://ocm-managed.example.invalid:6443
+          namespace: change-test
+    health:
+      status: Healthy
+    reconciledAt: '2026-12-14T08:10:01Z'
+- apiVersion: argoproj.io/v1alpha1
+  kind: Application
+  metadata:
+    name: competing-config-app
+    namespace: argocd
+  spec:
+    project: default
+    source:
+      repoURL: https://github.com/example/other-repo.git
+      path: workloads
+      targetRevision: main
+    destination:
+      server: https://ocm-managed.example.invalid:6443
+      namespace: change-test
+  status:
+    resources:
+    - group: ''
+      kind: ConfigMap
+      name: monitoring-config
+      namespace: change-test
+    sync:
+      status: Synced
+      revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      comparedTo:
+        source:
+          repoURL: https://github.com/example/other-repo.git
+          path: workloads
+          targetRevision: main
+        destination:
+          server: https://ocm-managed.example.invalid:6443
+          namespace: change-test
+    health:
+      status: Healthy
+    reconciledAt: '2026-12-14T08:10:01Z'
+- apiVersion: argoproj.io/v1alpha1
+  kind: Application
+  metadata:
+    name: secondary-config-app
+    namespace: argocd
+  spec:
+    project: default
+    source:
+      repoURL: https://github.com/example/other-repo.git
+      path: workloads
+      targetRevision: main
+    destination:
+      server: https://ocm-secondary.example.invalid:6443
+      namespace: change-test
+  status:
+    resources:
+    - group: ''
+      kind: ConfigMap
+      name: monitoring-config
+      namespace: change-test
+    sync:
+      status: Synced
+      revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      comparedTo:
+        source:
+          repoURL: https://github.com/example/other-repo.git
+          path: workloads
+          targetRevision: main
+        destination:
+          server: https://ocm-secondary.example.invalid:6443
+          namespace: change-test
+    health:
+      status: Healthy
+    reconciledAt: '2026-12-14T08:10:01Z'

@@ -1,0 +1,136 @@
+apiVersion: policy.open-cluster-management.io/v1
+kind: PolicyList
+items:
+- apiVersion: policy.open-cluster-management.io/v1
+  kind: Policy
+  metadata:
+    name: shared-target-policy
+    namespace: policies
+  spec:
+    disabled: false
+    remediationAction: enforce
+    policy-templates:
+    - objectDefinition:
+        apiVersion: policy.open-cluster-management.io/v1
+        kind: ConfigurationPolicy
+        metadata:
+          name: shared-target-policy-config
+        spec:
+          remediationAction: enforce
+          severity: medium
+          object-templates:
+          - complianceType: musthave
+            objectDefinition:
+              apiVersion: v1
+              kind: ConfigMap
+              metadata:
+                name: monitoring-config
+                namespace: change-test
+- apiVersion: policy.open-cluster-management.io/v1
+  kind: Policy
+  metadata:
+    name: conflicting-policy
+    namespace: policies
+  spec:
+    disabled: false
+    remediationAction: enforce
+    policy-templates:
+    - objectDefinition:
+        apiVersion: policy.open-cluster-management.io/v1
+        kind: ConfigurationPolicy
+        metadata:
+          name: conflicting-policy-config
+        spec:
+          remediationAction: enforce
+          severity: medium
+          object-templates:
+          - complianceType: musthave
+            objectDefinition:
+              apiVersion: v1
+              kind: ConfigMap
+              metadata:
+                name: monitoring-config
+                namespace: change-test
+              data:
+                retention: 90d
+- apiVersion: policy.open-cluster-management.io/v1
+  kind: Policy
+  metadata:
+    name: compatible-policy
+    namespace: policies
+  spec:
+    disabled: false
+    remediationAction: enforce
+    policy-templates:
+    - objectDefinition:
+        apiVersion: policy.open-cluster-management.io/v1
+        kind: ConfigurationPolicy
+        metadata:
+          name: compatible-policy-config
+        spec:
+          remediationAction: enforce
+          severity: medium
+          object-templates:
+          - complianceType: musthave
+            objectDefinition:
+              apiVersion: v1
+              kind: ConfigMap
+              metadata:
+                name: monitoring-config
+                namespace: change-test
+              data:
+                retention: 30d
+- apiVersion: policy.open-cluster-management.io/v1
+  kind: Policy
+  metadata:
+    name: inform-policy
+    namespace: policies
+  spec:
+    disabled: false
+    remediationAction: inform
+    policy-templates:
+    - objectDefinition:
+        apiVersion: policy.open-cluster-management.io/v1
+        kind: ConfigurationPolicy
+        metadata:
+          name: inform-policy-config
+        spec:
+          remediationAction: inform
+          severity: medium
+          object-templates:
+          - complianceType: musthave
+            objectDefinition:
+              apiVersion: v1
+              kind: ConfigMap
+              metadata:
+                name: monitoring-config
+                namespace: change-test
+              data:
+                retention: 90d
+- apiVersion: policy.open-cluster-management.io/v1
+  kind: Policy
+  metadata:
+    name: disabled-policy
+    namespace: policies
+  spec:
+    disabled: true
+    remediationAction: enforce
+    policy-templates:
+    - objectDefinition:
+        apiVersion: policy.open-cluster-management.io/v1
+        kind: ConfigurationPolicy
+        metadata:
+          name: disabled-policy-config
+        spec:
+          remediationAction: enforce
+          severity: medium
+          object-templates:
+          - complianceType: musthave
+            objectDefinition:
+              apiVersion: v1
+              kind: ConfigMap
+              metadata:
+                name: monitoring-config
+                namespace: change-test
+              data:
+                retention: 90d

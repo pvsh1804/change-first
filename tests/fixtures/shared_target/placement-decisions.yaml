@@ -1,0 +1,14 @@
+apiVersion: cluster.open-cluster-management.io/v1beta1
+kind: PlacementDecisionList
+items:
+- apiVersion: cluster.open-cluster-management.io/v1beta1
+  kind: PlacementDecision
+  metadata:
+    name: monitoring-placement-decision-1
+    namespace: policies
+    labels:
+      cluster.open-cluster-management.io/placement: monitoring-placement
+  status:
+    decisions:
+    - clusterName: ocm-managed
+      reason: ''

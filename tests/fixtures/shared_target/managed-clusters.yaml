@@ -1,0 +1,41 @@
+apiVersion: cluster.open-cluster-management.io/v1
+kind: ManagedClusterList
+metadata: {}
+items:
+  - apiVersion: cluster.open-cluster-management.io/v1
+    kind: ManagedCluster
+    metadata:
+      name: ocm-managed
+      labels:
+        change-test: "true"
+    spec:
+      hubAcceptsClient: true
+      managedClusterClientConfigs:
+        - url: https://ocm-managed.example.invalid:6443
+    status:
+      conditions:
+        - type: HubAcceptedManagedCluster
+          status: "True"
+        - type: ManagedClusterJoined
+          status: "True"
+        - type: ManagedClusterConditionAvailable
+          status: "True"
+
+  - apiVersion: cluster.open-cluster-management.io/v1
+    kind: ManagedCluster
+    metadata:
+      name: ocm-secondary
+      labels:
+        change-test: "true"
+    spec:
+      hubAcceptsClient: true
+      managedClusterClientConfigs:
+        - url: https://ocm-secondary.example.invalid:6443
+    status:
+      conditions:
+        - type: HubAcceptedManagedCluster
+          status: "True"
+        - type: ManagedClusterJoined
+          status: "True"
+        - type: ManagedClusterConditionAvailable
+          status: "True"

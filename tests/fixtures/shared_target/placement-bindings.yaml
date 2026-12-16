@@ -1,0 +1,68 @@
+apiVersion: policy.open-cluster-management.io/v1
+kind: PlacementBindingList
+items:
+- apiVersion: policy.open-cluster-management.io/v1
+  kind: PlacementBinding
+  metadata:
+    name: shared-target-policy-binding
+    namespace: policies
+  subjects:
+  - apiGroup: policy.open-cluster-management.io
+    kind: Policy
+    name: shared-target-policy
+  placementRef:
+    apiGroup: cluster.open-cluster-management.io
+    kind: Placement
+    name: monitoring-placement
+- apiVersion: policy.open-cluster-management.io/v1
+  kind: PlacementBinding
+  metadata:
+    name: conflicting-policy-binding
+    namespace: policies
+  subjects:
+  - apiGroup: policy.open-cluster-management.io
+    kind: Policy
+    name: conflicting-policy
+  placementRef:
+    apiGroup: cluster.open-cluster-management.io
+    kind: Placement
+    name: monitoring-placement
+- apiVersion: policy.open-cluster-management.io/v1
+  kind: PlacementBinding
+  metadata:
+    name: compatible-policy-binding
+    namespace: policies
+  subjects:
+  - apiGroup: policy.open-cluster-management.io
+    kind: Policy
+    name: compatible-policy
+  placementRef:
+    apiGroup: cluster.open-cluster-management.io
+    kind: Placement
+    name: monitoring-placement
+- apiVersion: policy.open-cluster-management.io/v1
+  kind: PlacementBinding
+  metadata:
+    name: inform-policy-binding
+    namespace: policies
+  subjects:
+  - apiGroup: policy.open-cluster-management.io
+    kind: Policy
+    name: inform-policy
+  placementRef:
+    apiGroup: cluster.open-cluster-management.io
+    kind: Placement
+    name: monitoring-placement
+- apiVersion: policy.open-cluster-management.io/v1
+  kind: PlacementBinding
+  metadata:
+    name: disabled-policy-binding
+    namespace: policies
+  subjects:
+  - apiGroup: policy.open-cluster-management.io
+    kind: Policy
+    name: disabled-policy
+  placementRef:
+    apiGroup: cluster.open-cluster-management.io
+    kind: Placement
+    name: monitoring-placement

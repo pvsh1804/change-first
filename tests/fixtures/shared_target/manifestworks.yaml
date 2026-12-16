@@ -1,0 +1,135 @@
+apiVersion: work.open-cluster-management.io/v1
+kind: ManifestWorkList
+items:
+- apiVersion: work.open-cluster-management.io/v1
+  kind: ManifestWork
+  metadata:
+    name: shared-monitoring-work
+    namespace: ocm-managed
+    generation: 1
+  spec:
+    workload:
+      manifests:
+      - apiVersion: v1
+        kind: ConfigMap
+        metadata:
+          name: monitoring-config
+          namespace: change-test
+        data:
+          retention: 30d
+          managed_by: argocd
+    manifestConfigs:
+    - resourceIdentifier:
+        group: ''
+        resource: configmaps
+        name: monitoring-config
+        namespace: change-test
+      updateStrategy:
+        type: Update
+  status:
+    conditions:
+    - type: Applied
+      status: 'True'
+      observedGeneration: 1
+    - type: Available
+      status: 'True'
+      observedGeneration: 1
+- apiVersion: work.open-cluster-management.io/v1
+  kind: ManifestWork
+  metadata:
+    name: conflicting-monitoring-work
+    namespace: ocm-managed
+    generation: 1
+  spec:
+    workload:
+      manifests:
+      - apiVersion: v1
+        kind: ConfigMap
+        metadata:
+          name: monitoring-config
+          namespace: change-test
+        data:
+          retention: 90d
+          managed_by: argocd
+    manifestConfigs:
+    - resourceIdentifier:
+        group: ''
+        resource: configmaps
+        name: monitoring-config
+        namespace: change-test
+      updateStrategy:
+        type: Update
+  status:
+    conditions:
+    - type: Applied
+      status: 'True'
+      observedGeneration: 1
+    - type: Available
+      status: 'True'
+      observedGeneration: 1
+- apiVersion: work.open-cluster-management.io/v1
+  kind: ManifestWork
+  metadata:
+    name: create-only-monitoring-work
+    namespace: ocm-managed
+    generation: 1
+  spec:
+    workload:
+      manifests:
+      - apiVersion: v1
+        kind: ConfigMap
+        metadata:
+          name: monitoring-config
+          namespace: change-test
+        data:
+          retention: 15d
+          managed_by: argocd
+    manifestConfigs:
+    - resourceIdentifier:
+        group: ''
+        resource: configmaps
+        name: monitoring-config
+        namespace: change-test
+      updateStrategy:
+        type: CreateOnly
+  status:
+    conditions:
+    - type: Applied
+      status: 'True'
+      observedGeneration: 1
+    - type: Available
+      status: 'True'
+      observedGeneration: 1
+- apiVersion: work.open-cluster-management.io/v1
+  kind: ManifestWork
+  metadata:
+    name: secondary-monitoring-work
+    namespace: ocm-secondary
+    generation: 1
+  spec:
+    workload:
+      manifests:
+      - apiVersion: v1
+        kind: ConfigMap
+        metadata:
+          name: monitoring-config
+          namespace: change-test
+        data:
+          retention: 90d
+          managed_by: argocd
+    manifestConfigs:
+    - resourceIdentifier:
+        group: ''
+        resource: configmaps
+        name: monitoring-config
+        namespace: change-test
+      updateStrategy:
+        type: Update
+  status:
+    conditions:
+    - type: Applied
+      status: 'True'
+      observedGeneration: 1
+    - type: Available
+      status: 'True'
+      observedGeneration: 1
