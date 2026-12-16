@@ -1,5 +1,22 @@
 # PR Analyzer
 
+## Upstream OCM Development Setup
+
+Change-First includes a preliminary deterministic assessment
+workflow for upstream Open Cluster Management (OCM), kind
+managed clusters, and Argo CD.
+
+- [Upstream OCM and kind setup guide](docs/upstream-ocm-setup.md)
+- [API compatibility audit](docs/api-compatibility-audit.md)
+- [Upstream OCM configuration files](deploy/upstream-ocm/)
+
+The supported ConfigMap assessment path can operate without
+LLM execution.
+
+**Development status:** Complete ACM Search replacement and
+fresh-installation validation remain pending. This setup is
+not yet release-ready.
+
 Listens for GitHub PR events and posts AI-driven analysis as a PR comment. Runs as a container in the hub cluster (OpenShift).
 
 ## How it works

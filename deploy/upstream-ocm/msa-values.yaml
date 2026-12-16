@@ -1,0 +1,12 @@
+agentInstallAll: false
+targetCluster: ocm-managed
+
+replicas: 1
+hubDeployMode: Deployment
+
+featureGates:
+  ephemeralIdentity: false
+  clusterProfile: false
+
+prometheus:
+  enabled: false

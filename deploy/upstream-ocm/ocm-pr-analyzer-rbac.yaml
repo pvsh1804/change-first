@@ -1,0 +1,44 @@
+apiVersion: work.open-cluster-management.io/v1
+kind: ManifestWork
+metadata:
+  name: pr-analyzer-proxy-rbac
+  namespace: ocm-managed
+spec:
+  workload:
+    manifests:
+      - apiVersion: rbac.authorization.k8s.io/v1
+        kind: ClusterRole
+        metadata:
+          name: pr-analyzer-configmap-reader
+        rules:
+          - apiGroups: [""]
+            resources: ["configmaps"]
+            verbs: ["get", "list"]
+
+      - apiVersion: rbac.authorization.k8s.io/v1
+        kind: RoleBinding
+        metadata:
+          name: pr-analyzer-configmap-reader
+          namespace: change-test
+        roleRef:
+          apiGroup: rbac.authorization.k8s.io
+          kind: ClusterRole
+          name: pr-analyzer-configmap-reader
+        subjects:
+          - kind: ServiceAccount
+            name: pr-analyzer
+            namespace: open-cluster-management-managed-serviceaccount
+
+      - apiVersion: rbac.authorization.k8s.io/v1
+        kind: RoleBinding
+        metadata:
+          name: pr-analyzer-configmap-reader
+          namespace: ocm-resolver-test
+        roleRef:
+          apiGroup: rbac.authorization.k8s.io
+          kind: ClusterRole
+          name: pr-analyzer-configmap-reader
+        subjects:
+          - kind: ServiceAccount
+            name: pr-analyzer
+            namespace: open-cluster-management-managed-serviceaccount

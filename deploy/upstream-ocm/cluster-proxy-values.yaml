@@ -1,0 +1,26 @@
+replicas: 1
+
+enableKubeApiProxy: true
+enableServiceProxy: true
+enableImpersonation: true
+
+installByPlacement:
+  placementName: change-first-proxy-placement
+  placementNamespace: change-test
+
+proxyServer:
+  entrypointLoadBalancer: false
+  entrypointAddress: ""
+  port: 8091
+
+userServer:
+  enabled: true
+  enableHTTP2: true
+  additionalSANs:
+    - "127.0.0.1"
+    - "localhost"
+
+featureGates:
+  clusterProfile: false
+
+exposedServices: []

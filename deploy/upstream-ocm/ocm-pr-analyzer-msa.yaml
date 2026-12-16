@@ -1,0 +1,9 @@
+apiVersion: authentication.open-cluster-management.io/v1beta1
+kind: ManagedServiceAccount
+metadata:
+  name: pr-analyzer
+  namespace: ocm-managed
+spec:
+  rotation:
+    enabled: true
+    validity: 24h0m0s
