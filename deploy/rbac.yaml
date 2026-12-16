@@ -23,9 +23,9 @@ rules:
   - apiGroups: ["work.open-cluster-management.io"]
     resources: ["manifestworks"]
     verbs: ["get", "list"]
-  # Scan ConfigurationPolicies for semantic conflicts (cluster-scoped list)
+  # Read OCM governance resources for relationship detection
   - apiGroups: ["policy.open-cluster-management.io"]
-    resources: ["configurationpolicies"]
+    resources: ["configurationpolicies", "policies", "placementbindings", "policysets"]
     verbs: ["get", "list"]
   # Scan ArgoCD Applications for conflicts (if ACM GitOps is installed)
   - apiGroups: ["argoproj.io"]

@@ -240,7 +240,7 @@ def _collect_resources(diff: str) -> list[tuple[dict, str]]:
                 log.debug("[collect] unwrapped Policy→%s name=%s", inner_kind, inner_name)
                 resources.append((inner, "Policy→ConfigPolicy"))
 
-                if inner_kind == "ConfigPolicy":
+                if inner_kind in ("ConfigPolicy", "ConfigurationPolicy"):
                     for obj_tpl in inner.get("spec", {}).get("object-templates", []):
                         payload = obj_tpl.get("objectDefinition")
                         if not isinstance(payload, dict):
@@ -394,8 +394,8 @@ def _format_findings(findings: list[SchemaFinding]) -> str:
 
     if has_errors:
         lines.append(
-            "\n  ⚠️ Schema errors are silently ignored at runtime — "
-            "invalid fields cause policies to do nothing. Fix before merging."
+            "\n  ⚠️ Schema errors may cause API rejection or reconciliation failures. "
+            "Review and fix the reported errors before merging."
         )
 
     return "\n".join(lines)
@@ -405,9 +405,173 @@ def _format_findings(findings: list[SchemaFinding]) -> str:
 # Entry point
 # ---------------------------------------------------------------------------
 
-def validate_schemas(diff: str) -> str:
+
+def _validate_managed_resource(
+    doc: dict,
+    source: str,
+    cluster: str,
+    cache: dict,
+) -> SchemaFinding:
+    """Validate a resource against its managed cluster."""
+
+    from app.skills.acm_relationships import (
+        _proxy_base,
+        _proxy_token,
+        _proxy_ssl_context,
+    )
+
+    kind = doc.get("kind", "Unknown")
+    name = doc.get("metadata", {}).get("name", "(unnamed)")
+    api_version = doc.get("apiVersion", "")
+    source_label = f"{source}; cluster={cluster}"
+
+    def finding(valid, errors=None, note=""):
+        return SchemaFinding(
+            kind=kind,
+            name=name,
+            api_version=api_version,
+            source=source_label,
+            valid=valid,
+            errors=errors or [],
+            note=note,
+        )
+
+    if not api_version:
+        return finding(False, errors=["Missing apiVersion"])
+
+    group, version = _parse_api_version(api_version)
+
+    discovery_path = (
+        f"/apis/{group}/{version}"
+        if group else f"/api/{version}"
+    )
+
+    schema_path = f"/openapi/v3{discovery_path}"
+
+    def fetch(path):
+        key = (cluster, path)
+
+        if key not in cache:
+            token = _proxy_token(cluster)
+
+            if not token.strip():
+                raise ValueError("Missing MSA token")
+
+            response = httpx.get(
+                f"{_proxy_base()}/{cluster}{path}",
+                headers={
+                    "Authorization": f"Bearer {token}"
+                },
+                verify=_proxy_ssl_context(),
+                timeout=30,
+                trust_env=False,
+                follow_redirects=False,
+            )
+
+            response.raise_for_status()
+            cache[key] = response.json()
+
+        return cache[key]
+
+    try:
+        discovery = fetch(discovery_path)
+
+        if not isinstance(discovery.get("resources"), list):
+            return finding(
+                False,
+                note="Not verified: invalid discovery response",
+            )
+
+        served = any(
+            r.get("kind") == kind
+            and "/" not in r.get("name", "")
+            for r in discovery["resources"]
+        )
+
+        if not served:
+            return finding(
+                False,
+                errors=[
+                    f"{api_version} does not serve {kind} "
+                    f"on managed cluster {cluster}"
+                ],
+            )
+
+        openapi_doc = fetch(schema_path)
+        kind_schema = None
+
+        for definition in openapi_doc.get(
+            "components", {}
+        ).get("schemas", {}).values():
+
+            for gvk in definition.get(
+                "x-kubernetes-group-version-kind", []
+            ):
+                if (
+                    gvk.get("kind") == kind
+                    and gvk.get("group", "") == group
+                    and gvk.get("version") == version
+                ):
+                    kind_schema = definition
+                    break
+
+            if kind_schema is not None:
+                break
+
+        if kind_schema is None:
+            return finding(
+                False,
+                note="Not verified: matching OpenAPI schema unavailable",
+            )
+
+        resolver = jsonschema.RefResolver.from_schema(
+            openapi_doc
+        )
+
+        validator = jsonschema.Draft4Validator(
+            kind_schema,
+            resolver=resolver,
+        )
+
+        errors = []
+
+        for err in validator.iter_errors(doc):
+            location = " -> ".join(
+                str(p) for p in err.absolute_path
+            ) or "root"
+
+            errors.append(f"{location}: {err.message}")
+
+        return finding(
+            valid=not errors,
+            errors=errors,
+        )
+
+    except httpx.HTTPStatusError as exc:
+        return finding(
+            False,
+            note=(
+                "Not verified: managed API returned "
+                f"HTTP {exc.response.status_code}"
+            ),
+        )
+
+    except Exception as exc:
+        return finding(
+            False,
+            note=(
+                "Not verified: managed schema validation "
+                f"could not complete ({type(exc).__name__})"
+            ),
+        )
+
+
+def validate_schemas(
+    diff: str,
+    cluster_names: list[str] | None = None,
+) -> str:
     """
-    Validate all YAML resources in the diff against the hub's OpenAPI schemas.
+    Validate hub resources and embedded managed-cluster resources.
     Called by runner.py before the agent runs. Returns formatted findings string,
     or empty string if no YAML found or hub API unreachable.
     """
@@ -423,20 +587,43 @@ def validate_schemas(diff: str) -> str:
         log.debug("[schema] no resources found")
         return ""
 
-    schema_cache: dict[tuple[str, str], dict | None] = {}
+    managed_cache = {}
     findings = []
 
     for doc, source in resources:
-        api_version = doc.get("apiVersion", "")
-        if not api_version:
+        if source == "top-level":
+            findings.append(
+                _validate_resource(doc, source)
+            )
             continue
 
-        group, version = _parse_api_version(api_version)
-        key = (group, version)
-        if key not in schema_cache:
-            schema_cache[key] = _fetch_openapi_schema(group, version)
+        if not cluster_names:
+            findings.append(
+                SchemaFinding(
+                    kind=doc.get("kind", "Unknown"),
+                    name=doc.get("metadata", {}).get(
+                        "name", "(unnamed)"
+                    ),
+                    api_version=doc.get("apiVersion", ""),
+                    source=source,
+                    valid=False,
+                    note=(
+                        "Not verified: managed target "
+                        "cluster not resolved"
+                    ),
+                )
+            )
+            continue
 
-        findings.append(_validate_resource(doc, source))
+        for cluster in sorted(set(cluster_names)):
+            findings.append(
+                _validate_managed_resource(
+                    doc,
+                    source,
+                    cluster,
+                    managed_cache,
+                )
+            )
 
     result = _format_findings(findings)
     log.info("[schema] done — %d finding(s), errors=%s",

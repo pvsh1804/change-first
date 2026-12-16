@@ -30,6 +30,16 @@ class Settings(BaseSettings):
     # Set to "debug" to see all Search API queries, raw responses, ownership parsing
     tier2_log_level: str = "info"
 
+    # Managed-cluster connectivity through OCM Cluster Proxy.
+    # Override the endpoint for ACM/MCE or local port forwarding.
+    cluster_proxy_base_url: str = (
+        "https://cluster-proxy-addon-user."
+        "open-cluster-management.svc.cluster.local:9092"
+    )
+
+    # Optional custom CA certificate. System trust is used when unset.
+    cluster_proxy_ca_file: str | None = None
+
     # Server
     log_level: str = "info"
 

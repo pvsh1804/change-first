@@ -1,4 +1,13 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+
+
+@dataclass
+class ManifestChange:
+    path: str
+    status: str
+    base_content: str | None = field(repr=False)
+    head_content: str | None = field(repr=False)
+    previous_path: str | None = None
 
 
 @dataclass
@@ -17,3 +26,10 @@ class PRContext:
     changed_files: int
     draft: bool
     diff: str
+    base_sha: str = ""
+    head_sha: str = ""
+    manifest_changes: list[ManifestChange] = field(
+        default_factory=list,
+        repr=False,
+    )
+    manifests_loaded: bool = False

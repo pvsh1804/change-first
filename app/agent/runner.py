@@ -63,7 +63,19 @@ def _deterministic_fallback(
     relationship_report: str,
 ) -> str:
     sections = ["## PR Analysis\n"]
-    sections.append("> [!WARNING]\n> **AI reasoning unavailable** — deterministic findings only. Re-analyze when LLM is restored.\n")
+    if not get_settings().llm_enabled:
+        sections.append(
+            "> [!NOTE]\n"
+            "> **Deterministic analysis mode** — "
+            "LLM execution is intentionally disabled.\n"
+        )
+    else:
+        sections.append(
+            "> [!WARNING]\n"
+            "> **AI reasoning unavailable** — "
+            "deterministic findings only. "
+            "Re-analyze when LLM is restored.\n"
+        )
     sections.append(f"**Blast radius:** {blast_radius or 'Not resolved — no Placement found or Tier 2 not enabled.'}\n")
     if schema_report:
         sections.append(f"### Schema Validation\n{schema_report}\n")
@@ -74,10 +86,161 @@ def _deterministic_fallback(
     return "\n".join(sections)
 
 
+
+def _uses_structured_assessment(ctx: PRContext) -> bool:
+    """Select the supported deterministic GitOps workflow."""
+
+    from app.skills.resource_changes import extract_resource_changes
+
+    if not ctx.manifests_loaded:
+        return False
+
+    try:
+        changes = extract_resource_changes(ctx.manifest_changes)
+    except Exception:
+        return True
+
+    if not changes:
+        return False
+
+    return any(
+        change.identity.group == ""
+        and change.identity.kind == "ConfigMap"
+        for change in changes
+    )
+
+
+def _analyze_structured(ctx: PRContext, t_start: float) -> str:
+    """Run and persist the supported deterministic assessment."""
+
+    from app.skills.assessment_pipeline import assess_pr_resources
+
+    from app.skills.assessment_report import (
+        assessment_to_dict,
+        render_assessment_markdown,
+        _safe,
+    )
+
+    from app.skills.structured_schema import (
+        assess_pr_schema,
+        aggregate_risk,
+    )
+
+    assessment = assess_pr_resources(ctx)
+    schema = assess_pr_schema(ctx, assessment)
+
+    overall = aggregate_risk(
+        assessment.risk_level,
+        schema.risk_level,
+    )
+
+    complete = assessment.complete and schema.complete
+
+    evidence = assessment_to_dict(assessment)
+
+    evidence["schema_assessment"] = {
+        "risk_level": schema.risk_level.value,
+        "complete": schema.complete,
+        "uncertainties": list(schema.uncertainties),
+        "findings": [
+            {
+                "identity": dataclasses.asdict(item.identity),
+                "cluster": item.cluster,
+                "status": item.status.value,
+                "error_count": item.error_count,
+                "reason": item.reason,
+            }
+            for item in schema.findings
+        ],
+    }
+
+    evidence["overall_risk"] = overall.value
+    evidence["overall_complete"] = complete
+
+    schema_lines = [
+        "### Managed-cluster schema assessment",
+        "",
+        f"**Schema risk:** {schema.risk_level.value}",
+        "",
+    ]
+
+    for item in schema.findings:
+        schema_lines.append(
+            f"- {_safe(item.identity.kind)} / "
+            f"{_safe(item.identity.name)} on "
+            f"{_safe(item.cluster)}: "
+            f"{item.status.value} "
+            f"(errors: {item.error_count})"
+        )
+
+    for uncertainty in schema.uncertainties:
+        schema_lines.append("- " + _safe(uncertainty))
+
+    schema_report = "\n".join(schema_lines)
+
+    relationship_report = render_assessment_markdown(
+        assessment
+    )
+
+    clusters = sorted({
+        resource.cluster
+        for resource in assessment.resources
+        if resource.cluster
+    })
+
+    blast_radius = ", ".join(clusters) or None
+
+    final_output = "\n".join([
+        "## Change-First PR Assessment",
+        "",
+        "**Analysis mode:** Deterministic",
+        f"**Overall supported risk:** {overall.value}",
+        "**Assessment complete:** " + (
+            "Yes" if complete else "No"
+        ),
+        "",
+        relationship_report,
+        schema_report,
+        "",
+        "No LLM execution was used.",
+    ])
+
+    write_assessment(
+        repo=ctx.repo_full_name,
+        pr_number=ctx.pr_number,
+        author=ctx.author,
+        base_branch=ctx.base_branch,
+        head_branch=ctx.head_branch,
+        risk_level=overall.value,
+        turn_count=0,
+        duration_ms=int(
+            (time.monotonic() - t_start) * 1000
+        ),
+        blast_radius=blast_radius,
+        schema_report=schema_report,
+        relationship_report=relationship_report,
+        llm_output=final_output,
+        deterministic_json=json.dumps(
+            evidence,
+            sort_keys=True,
+            ensure_ascii=True,
+        ),
+    )
+
+    return final_output
+
+
 async def analyze_pr(ctx: PRContext) -> str:
     init_db()
     settings = get_settings()
     t_start = time.monotonic()
+
+    if (
+        not settings.llm_enabled
+        and settings.tier2_enabled
+        and _uses_structured_assessment(ctx)
+    ):
+        return _analyze_structured(ctx, t_start)
 
     pr_types = classify(ctx.diff, [])
 
@@ -92,7 +255,10 @@ async def analyze_pr(ctx: PRContext) -> str:
             cluster_names = get_cluster_names(placement_result)
 
     # Schema validation — always runs
-    schema_report = validate_schemas(ctx.diff)
+    schema_report = validate_schemas(
+        ctx.diff,
+        cluster_names=cluster_names,
+    )
 
     # Relationship checks — always run when tier2 enabled and clusters resolved.
     # Essential safety checks run deterministically; agent cannot skip them.
@@ -100,37 +266,6 @@ async def analyze_pr(ctx: PRContext) -> str:
     if settings.tier2_enabled and cluster_names:
         from app.skills.acm_relationships import check_relationships_pre_agent
         relationship_report = check_relationships_pre_agent(ctx.diff, cluster_names)
-
-    client = openai.AsyncOpenAI(
-        base_url=settings.openai_base_url,
-        api_key=settings.openai_api_key,
-    )
-
-    skills = _with_arg_logging(
-        get_enabled_skills(settings.enabled_skills, tier2=settings.tier2_enabled)
-    )
-
-    agent = Agent(
-        name="pr-analyzer",
-        instructions=build_system_prompt(pr_types, tier2_enabled=settings.tier2_enabled),
-        tools=skills,
-        model=OpenAIChatCompletionsModel(
-            model=settings.model_name,
-            openai_client=client,
-        ),
-    )
-
-    history = get_recent_history(ctx.repo_full_name)
-
-    user_prompt = build_user_prompt(
-        ctx, pr_types,
-        blast_radius=blast_radius,
-        schema_report=schema_report,
-        relationship_report=relationship_report,
-        history=history,
-    )
-    logger.debug("[agent] system prompt:\n%s", build_system_prompt(pr_types, tier2_enabled=settings.tier2_enabled))
-    logger.debug("[agent] user prompt:\n%s", user_prompt)
 
     agent_logger = _AgentLogger()
     if not settings.llm_enabled:
@@ -142,6 +277,37 @@ async def analyze_pr(ctx: PRContext) -> str:
         )
     else:
         try:
+            client = openai.AsyncOpenAI(
+                base_url=settings.openai_base_url,
+                api_key=settings.openai_api_key,
+            )
+
+            skills = _with_arg_logging(
+                get_enabled_skills(settings.enabled_skills, tier2=settings.tier2_enabled)
+            )
+
+            agent = Agent(
+                name="pr-analyzer",
+                instructions=build_system_prompt(pr_types, tier2_enabled=settings.tier2_enabled),
+                tools=skills,
+                model=OpenAIChatCompletionsModel(
+                    model=settings.model_name,
+                    openai_client=client,
+                ),
+            )
+
+            history = get_recent_history(ctx.repo_full_name)
+
+            user_prompt = build_user_prompt(
+                ctx, pr_types,
+                blast_radius=blast_radius,
+                schema_report=schema_report,
+                relationship_report=relationship_report,
+                history=history,
+            )
+            logger.debug("[agent] system prompt:\n%s", build_system_prompt(pr_types, tier2_enabled=settings.tier2_enabled))
+            logger.debug("[agent] user prompt:\n%s", user_prompt)
+
             result = await Runner.run(
                 agent,
                 input=user_prompt,

@@ -44,12 +44,37 @@ def init_db() -> None:
                 schema_report         TEXT,
                 relationship_report   TEXT,
                 llm_output            TEXT,
-                tool_calls_json       TEXT
+                tool_calls_json       TEXT,
+                deterministic_json   TEXT,
+                assessment_complete  INTEGER,
+                assessment_risk      TEXT
             );
 
             CREATE UNIQUE INDEX IF NOT EXISTS idx_prs_repo_pr
                 ON prs(repo, pr_number);
         """)
+        con.execute("BEGIN IMMEDIATE")
+
+        columns = {
+            row["name"]
+            for row in con.execute(
+                "PRAGMA table_info(assessments)"
+            )
+        }
+
+        migrations = {
+            "deterministic_json": "TEXT",
+            "assessment_complete": "INTEGER",
+            "assessment_risk": "TEXT",
+        }
+
+        for name, column_type in migrations.items():
+            if name not in columns:
+                con.execute(
+                    f"ALTER TABLE assessments "
+                    f"ADD COLUMN {name} {column_type}"
+                )
+
     logger.info("[db] initialised at %s", _DB_PATH)
 
 
@@ -67,7 +92,68 @@ def write_assessment(
     schema_report: str,
     relationship_report: str,
     llm_output: str,
+    deterministic_json: str | None = None,
 ) -> None:
+
+    assessment_complete = None
+    assessment_risk = None
+
+    if deterministic_json is not None:
+        evidence = json.loads(deterministic_json)
+
+        if not isinstance(evidence, dict):
+            raise ValueError(
+                "Invalid deterministic assessment"
+            )
+
+        if evidence.get("schema_version") != 1:
+            raise ValueError(
+                "Unsupported assessment schema"
+            )
+
+        if evidence.get("assessment_type") != (
+            "deterministic_controller_conflict"
+        ):
+            raise ValueError(
+                "Unsupported assessment type"
+            )
+
+        if (
+            evidence.get("repo") != repo
+            or evidence.get("pr_number") != pr_number
+        ):
+            raise ValueError(
+                "Assessment PR identity mismatch"
+            )
+
+        assessment_risk = evidence.get("risk_level")
+
+        if assessment_risk not in {
+            "LOW", "MEDIUM", "HIGH", "UNVERIFIED"
+        }:
+            raise ValueError(
+                "Invalid deterministic risk level"
+            )
+
+        complete = evidence.get("complete")
+
+        if type(complete) is not bool:
+            raise ValueError(
+                "Invalid assessment completeness"
+            )
+
+        if assessment_risk == "LOW" and not complete:
+            raise ValueError(
+                "Incomplete assessment cannot be LOW"
+            )
+
+        if assessment_risk == "HIGH" and risk_level != "HIGH":
+            raise ValueError(
+                "Known HIGH risk cannot be downgraded"
+            )
+
+        assessment_complete = int(complete)
+
     with _conn() as con:
         cur = con.execute(
             """
@@ -90,10 +176,28 @@ def write_assessment(
         con.execute(
             """
             INSERT INTO assessments
-                (pr_id, blast_radius, schema_report, relationship_report, llm_output)
-            VALUES (?, ?, ?, ?, ?)
+                (
+                    pr_id,
+                    blast_radius,
+                    schema_report,
+                    relationship_report,
+                    llm_output,
+                    deterministic_json,
+                    assessment_complete,
+                    assessment_risk
+                )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (pr_id, blast_radius, schema_report, relationship_report, llm_output),
+            (
+                pr_id,
+                blast_radius,
+                schema_report,
+                relationship_report,
+                llm_output,
+                deterministic_json,
+                assessment_complete,
+                assessment_risk,
+            ),
         )
     logger.info("[db] wrote assessment for %s#%s risk=%s", repo, pr_number, risk_level)
 

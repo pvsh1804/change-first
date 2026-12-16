@@ -45,32 +45,15 @@ async def handle_webhook(
 async def _process_pr(event: PullRequestEvent) -> None:
     from app.agent.runner import analyze_pr
     from app.github.client import GitHubClient
-    from app.github.models import PRContext
+    from app.github.context import build_pr_context
 
     settings = get_settings()
     client = GitHubClient(settings.github_token)
-    pr = event.pull_request
     repo_name = event.repository.get("full_name", "")
 
     try:
-        diff = await client.fetch_diff(pr.diff_url)
-        ctx = PRContext(
-            repo_full_name=repo_name,
-            pr_number=event.number,
-            pr_url=pr.html_url,
-            comments_url=pr.comments_url,
-            title=pr.title,
-            body=pr.body,
-            author=pr.user.get("login", "unknown"),
-            base_branch=pr.base.ref,
-            head_branch=pr.head.ref,
-            additions=pr.additions,
-            deletions=pr.deletions,
-            changed_files=pr.changed_files,
-            draft=pr.draft,
-            diff=diff,
-        )
+        ctx = await build_pr_context(event, client)
         analysis = await analyze_pr(ctx)
-        await client.post_comment(pr.comments_url, analysis)
+        await client.post_comment(ctx.comments_url, analysis)
     except Exception:
         logger.exception("Failed to process PR #%s in %s", event.number, repo_name)
