@@ -38,6 +38,12 @@ def _check_draft_targeting_protected_branch(draft: bool, base_branch: str) -> st
     return "OK: Draft/branch targeting looks fine."
 
 
-check_pr_description = function_tool(_check_pr_description)
-check_diff_size = function_tool(_check_diff_size)
-check_draft_targeting_protected_branch = function_tool(_check_draft_targeting_protected_branch)
+check_pr_description = function_tool(
+    _check_pr_description, name_override="check_pr_description"
+)
+check_diff_size = function_tool(
+    _check_diff_size, name_override="check_diff_size"
+)
+check_draft_targeting_protected_branch = function_tool(
+    _check_draft_targeting_protected_branch, name_override="check_draft_targeting_protected_branch"
+)
